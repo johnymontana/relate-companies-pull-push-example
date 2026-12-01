@@ -1,0 +1,19 @@
+# Local push target for the Relate pull/push demo.
+services:
+  neo4j:
+    image: neo4j:2026.10.2-community
+    container_name: companies-local
+    ports:
+      - "127.0.0.1:7474:7474" # HTTP: Browser + the Query API that `relate push` writes to
+      - "127.0.0.1:7687:7687" # Bolt
+    environment:
+      NEO4J_AUTH: neo4j/relate-demo-pw
+    volumes:
+      - neo4j-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:7474 >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+volumes:
+  neo4j-data:
