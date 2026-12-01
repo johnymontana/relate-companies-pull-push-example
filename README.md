@@ -6,7 +6,7 @@ the result into a Neo4j instance running in Docker.
 
 ```
 demo.neo4jlabs.com/companies2 ──relate pull──▶ nvidia.rl ──relate push──▶ Neo4j in Docker
-      (527k nodes)                        (analyse + enrich)              (localhost:7474)
+      (568k nodes)                        (analyse + enrich)              (localhost:7474)
 ```
 
 Tested with Relate v1.3.0 and `neo4j:2026.10.2-community`.
@@ -22,6 +22,8 @@ Tested with Relate v1.3.0 and `neo4j:2026.10.2-community`.
 | `cypher/01-pull.cypher` | The subgraph shape to pull |
 | `cypher/02-analyze.cypher` | Five read-only analysis queries |
 | `cypher/03-enrich.cypher` | Writes the findings back into the local graph |
+| `cypher/04-pull-exposure.cypher` | Round trip: a smaller pull from the Docker Neo4j |
+| `cypher/05-enrich-exposure.cypher` | Round trip: country exposure, pushed back on its own |
 
 ## 1. Pull the subgraph
 
@@ -124,6 +126,53 @@ MATCH p = (:Organization {name: 'Nvidia'})-[:INDIRECTLY_DEPENDS_ON]->(d)
 RETURN p ORDER BY d.coreCustomerCount DESC LIMIT 25
 ```
 
+## 7. Round trip: push only the results back
+
+Steps 1 to 5 migrate a piece of the shared graph to a new database. The other
+way to finish is to leave the graph where it is and send back only what was
+learned. The public demo server is not ours to write to, so this uses the
+Docker Neo4j from step 5 as the shared instance.
+
+```bash
+# a smaller pull, filtered on a property that step 3 wrote
+relate pull --from local.env --query cypher/04-pull-exposure.cypher --database ./exposure.rl
+
+# add SOURCES_FROM relationships and a chokepointSuppliers score per country
+relate query -d ./exposure.rl < cypher/05-enrich-exposure.cypher
+
+# send back only the new relationship type and its end nodes
+relate push --to local.env --database ./exposure.rl --types SOURCES_FROM --dry-run
+relate push --to local.env --database ./exposure.rl --types SOURCES_FROM
+```
+
+```
+pulled 2792 new / 2158 reused nodes, 7031 new / 1101 reused rels (+ 3 constraints, 0 indexes; 0 schema skipped) to ./exposure.rl
+pushed 645 rows in 3 statements (427669 bytes) in 192 ms
+```
+
+The push creates 548 relationships and updates the 97 nodes at their ends. The
+other 3,831 nodes in the target are not written. This pull brings the three
+constraints down with it, so no merge keys need to be declared.
+
+Then in Neo4j:
+
+```cypher
+MATCH (c:Organization)-[e:SOURCES_FROM]->(:Country {name: 'Taiwan'})
+RETURN c.name AS company, e.suppliers AS suppliers, e.share AS share
+ORDER BY e.share DESC LIMIT 5
+```
+
+**If the target changed while you were working.** Push sends whole nodes, so
+`--nodes-update` decides what happens to a node edited on both sides. Tested
+by adding a `riskOwner` property and changing `nbEmployees` on the target
+between the pull and the push:
+
+| Policy | Property only on the target | Property changed on both |
+|--------|-----------------------------|--------------------------|
+| `add` (default) | kept | overwritten with the local value |
+| `replace` | removed | overwritten with the local value |
+| `skip` | kept | kept; existing nodes are not written, new relationships still are |
+
 ## Things to know
 
 - **Source constraints are not carried over.** The demo server reports its
@@ -187,9 +236,11 @@ remote's Cypher dialect.
 - The destination must be empty. A second pull into the same store fails with
   `pull writes into an empty database only`, so there is no incremental
   re-pull.
-- Schema is replayed where it can be. Here the three RANGE indexes came across;
-  the uniqueness constraints and the fulltext and vector indexes were skipped
-  with warnings.
+- Schema is replayed where it can be. From the demo server the three RANGE
+  indexes came across; the uniqueness constraints (which that server lists as
+  type `UNIQUENESS`) and the fulltext and vector indexes were skipped with
+  warnings. From a Neo4j 2026.10 container, which lists them as
+  `NODE_PROPERTY_UNIQUENESS`, the constraints came across too.
 
 ### Push
 
@@ -269,5 +320,5 @@ pull-then-push round trip is only safe for labels that have a unique property.
 
 ```bash
 docker compose down -v
-rm -f nvidia.rl nvidia-raw.rl
+rm -f nvidia.rl nvidia-raw.rl exposure.rl
 ```
