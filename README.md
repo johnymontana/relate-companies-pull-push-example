@@ -1,12 +1,12 @@
 # Relate pull / push demo: the Nvidia supply-chain ecosystem
 
 Pull a subgraph out of the hosted `companies2` Neo4j database into an embedded
-[Relate](https://relatedb.ai) store, analyse and enrich it locally, then push
+[Relate](https://relatedb.ai) store, analyze and enrich it locally, then push
 the result into a Neo4j instance running in Docker.
 
 ```
 demo.neo4jlabs.com/companies2 ──relate pull──▶ nvidia.rl ──relate push──▶ Neo4j in Docker
-      (568k nodes)                        (analyse + enrich)              (localhost:7474)
+      (568k nodes)                        (analyze + enrich)              (localhost:7474)
 ```
 
 Tested with Relate v1.3.0 and `neo4j:2026.10.2-community`.
@@ -48,7 +48,7 @@ relate query -d ./nvidia.rl "MATCH (n) RETURN labels(n) AS label, count(*) AS n 
 relate clone ./nvidia.rl ./nvidia-raw.rl      # keep an untouched copy of the pull
 ```
 
-## 2. Analyse locally
+## 2. Analyze locally
 
 ```bash
 relate query -d ./nvidia.rl --param seed=Nvidia < cypher/02-analyze.cypher
