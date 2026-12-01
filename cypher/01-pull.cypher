@@ -14,14 +14,16 @@ WITH collect(DISTINCT o) AS core
 UNWIND core AS o
 MATCH (o)-[:HAS_SUPPLIER|HAS_CUSTOMER|HAS_PARTNER|HAS_COMPETITOR]->(x:Organization)
 WITH core, collect(DISTINCT x) AS xs
-WITH core + xs AS eco
+UNWIND core + xs AS a
+WITH collect(DISTINCT a) AS eco
 UNWIND eco AS a
 MATCH (a)-[r:HAS_SUPPLIER|HAS_CUSTOMER|HAS_PARTNER|HAS_COMPETITOR]->(b:Organization)
 WHERE b IN eco
 RETURN r;
 
 
-// 3. Geography of the core and its supply base: primary HQ city and country.
+// 3. Geography of the core and its supply base: the cities and countries of
+//    their primary offices (a company can have several).
 MATCH (:Organization {name: $seed})-[:HAS_COMPETITOR*0..1]->(o:Organization)
 WITH collect(DISTINCT o) AS core
 UNWIND core AS o

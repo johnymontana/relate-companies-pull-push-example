@@ -24,7 +24,8 @@ WITH a, b, shared,
      COUNT { (b)-[:HAS_SUPPLIER]->() } AS nb
 MERGE (a)-[r:SHARES_SUPPLIERS_WITH]->(b)
 SET r.shared = shared,
-    r.jaccard = round(1.0 * shared / (na + nb - shared), 3);
+    r.jaccard = round(1.0 * shared / (na + nb - shared), 3),
+    r.derivedBy = 'relate-example', r.derivedOn = date();
 
 // E4. Hidden tier-2 dependencies of the seed, with the suppliers they run through.
 MATCH (n:Organization {name: $seed})-[:HAS_SUPPLIER]->(t1:Organization)-[:HAS_SUPPLIER]->(t2:Organization)
@@ -32,4 +33,5 @@ WHERE t2 <> n AND NOT EXISTS { (n)-[:HAS_SUPPLIER]->(t2) }
 WITH n, t2, collect(DISTINCT t1.name) AS via
 WHERE size(via) >= 4
 MERGE (n)-[r:INDIRECTLY_DEPENDS_ON]->(t2)
-SET r.viaCount = size(via), r.via = via
+SET r.viaCount = size(via), r.via = via,
+    r.derivedBy = 'relate-example', r.derivedOn = date()
